@@ -30,16 +30,6 @@ func CreateServer(sharedVault BaseDevice) Server {
 	}
 }
 
-func (this *Server) GenerateKey(challenge []int32, vault []uint128.Uint128) uint128.Uint128 {
-	k := uint128.NewUint128(0, 0)
-
-	for _, i := range challenge {
-		k = k.XOR(vault[i])
-	}
-
-	return k
-}
-
 func (this *Server) AddDeviceId(id int32, vault []uint128.Uint128) {
 	this.KnownDevices[id] = vault
 }
@@ -52,7 +42,7 @@ func unmarshallM1(data []byte) (int32, int32) {
 }
 
 func (this *Server) ReceiveM1(message []byte, device int32) (error, []byte) {
-	slog.Info("Received M1 from device")
+	slog.Debug("Received M1 from device")
 
 	id, _ := unmarshallM1(message)
 
@@ -60,8 +50,6 @@ func (this *Server) ReceiveM1(message []byte, device int32) (error, []byte) {
 		slog.Error("Invalid device Id. Aborting")
 		return errors.New("Invalid device Id"), nil
 	}
-
-	slog.Info("Received M1 from device")
 
 	r1 := uint128.RandomUint128()
 
@@ -80,7 +68,7 @@ func (this *Server) ReceiveM1(message []byte, device int32) (error, []byte) {
 	this.data[id] = append(message, payload...)
 	this.updateVault[id] = false
 
-	slog.Info("Sending challenge to device")
+	slog.Debug("Sending challenge to device")
 
 	return nil, payload
 }
@@ -102,11 +90,11 @@ func (this *Server) unmarshallM3(data []byte) (uint128.Uint128, uint128.Uint128,
 func (this *Server) ReceiveM3(message []byte, device int32) (error, []byte) {
 	this.data[device] = append(this.data[device], message...)
 
-	slog.Info("Received M3 from device")
+	slog.Debug("Received M3 from device")
 	C1 := this.c1[device]
 	vault := this.KnownDevices[device]
 
-	k1 := this.GenerateKey(C1, vault)
+	k1 := this.generateKey(C1, vault)
 
 	data := this.Denc(k1.ToBytes(), message)
 
@@ -125,11 +113,11 @@ func (this *Server) ReceiveM3(message []byte, device int32) (error, []byte) {
 		return errors.New("Invalid r1"), nil
 	}
 
-	k2 := this.GenerateKey(c2, vault)
+	k2 := this.generateKey(c2, vault)
 
 	t2 := uint128.RandomUint128()
 
-	slog.Info("Sending challenge to device")
+	slog.Debug("Sending challenge to device")
 
 	this.t[device] = t1.XOR(t2)
 	slog.Info("Server", slog.Any("t", this.t[device]))
@@ -161,7 +149,7 @@ func (this *Server) Send(message []byte, device int32) (error, []byte) {
 
 	payload := this.Enc(t.ToBytes(), message)
 
-	this.data[device] = append(this.data[device], payload...)
+	this.data[device] = append(this.data[device], message...)
 	this.updateVault[device] = true
 
 	return nil, payload
@@ -169,6 +157,7 @@ func (this *Server) Send(message []byte, device int32) (error, []byte) {
 
 func (this *Server) Close(device int32) error {
 	if u, ok := this.updateVault[device]; ok && u {
+		// Update the vault for the device
 		var data []byte
 		for _, k := range this.KnownDevices[device] {
 			data = append(data, k.ToBytes()...)
@@ -181,6 +170,14 @@ func (this *Server) Close(device int32) error {
 				this.KnownDevices[device][i].XOR(uint128.Uint128FromBytes(extendedHMAC[i*16 : (i+1)*16]))
 		}
 
+		// Clean up the session data for the device
+		delete(this.r1, device)
+		delete(this.c1, device)
+		delete(this.t, device)
+		delete(this.data, device)
+		delete(this.updateVault, device)
+
+		slog.Info("Vault updated successfully for device", slog.Any("deviceId", device))
 		return nil
 	}
 

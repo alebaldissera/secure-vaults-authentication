@@ -46,14 +46,6 @@ func (this *Device) Id() int32 {
 	return this.id
 }
 
-func (this *Device) GenerateKey(challenge []int32) uint128.Uint128 {
-	k := uint128.NewUint128(0, 0)
-	for _, i := range challenge {
-		k = k.XOR(this.Vault[i])
-	}
-	return k
-}
-
 func (this *Device) StartHandshake() (error, []byte) {
 	if this.currentSessionId != nil {
 		slog.Error("There is a valid session already opened")
@@ -87,7 +79,7 @@ func (this *Device) ReceiveM2(message []byte) (error, []byte) {
 		slog.Any("c1", c1),
 	)
 
-	k1 := this.GenerateKey(c1)
+	k1 := this.generateKey(c1, this.Vault)
 
 	this.k1 = &k1
 
@@ -127,14 +119,14 @@ func (this *Device) unmarshallM4(data []byte) (uint128.Uint128, uint128.Uint128)
 
 func (this *Device) ReceiveM4(message []byte) error {
 	this.data = append(this.data, message...)
-	slog.Info("Received M4 from server")
+	slog.Debug("Received M4 from server")
 
 	if this.k1 == nil || this.t1 == nil {
 		slog.Error("No valid session available. Aborting")
 		return errors.New("No valid session available")
 	}
 
-	k2 := this.GenerateKey(this.c2)
+	k2 := this.generateKey(this.c2, this.Vault)
 
 	data := this.Denc(k2.XOR(*this.t1).ToBytes(), message)
 
@@ -156,7 +148,7 @@ func (this *Device) ReceiveM4(message []byte) error {
 		slog.Any("r2", *this.r2),
 	)
 
-	slog.Info("Handshake completed successfully")
+	slog.Debug("Handshake completed successfully")
 	return nil
 }
 
@@ -169,9 +161,9 @@ func (this *Device) Send(data []byte) (error, []byte) {
 	this.updateVault = true // Set the flag to indicate that the vault should be updated after the handshake
 
 	payload := this.Enc(this.t.ToBytes(), data)
-	this.data = append(this.data, payload...)
+	this.data = append(this.data, data...)
 
-	slog.Info("Sending data to server")
+	slog.Debug("Sending data to server")
 	return nil, payload
 }
 
@@ -195,6 +187,7 @@ func (this *Device) Close() error {
 		return errors.New("No valid session available")
 	}
 
+	// Update the vault for the device
 	var data []byte
 	for _, k := range this.Vault {
 		data = append(data, k.ToBytes()...)
@@ -205,6 +198,18 @@ func (this *Device) Close() error {
 	for i := 0; i < len(this.Vault); i++ {
 		this.Vault[i] = this.Vault[i].XOR(uint128.Uint128FromBytes(extendedHMAC[i*16 : (i+1)*16]))
 	}
+
+	// Clean up the session data
+	this.currentSessionId = nil
+	this.k1 = nil
+	this.t1 = nil
+	this.c2 = nil
+	this.r2 = nil
+	this.t = nil
+	this.data = nil
+	this.updateVault = false
+
+	slog.Info("Vault updated successfully for device", slog.Any("deviceId", this.id))
 
 	return nil
 }

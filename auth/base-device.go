@@ -8,6 +8,8 @@ import (
 	"io"
 	"log/slog"
 	"math/rand/v2"
+
+	"github.com/alebaldissera/iot-auth/uint128"
 )
 
 // Shared parameters between the device and the server. They are used to create the vault and the challenges.
@@ -34,6 +36,16 @@ func (this *BaseDevice) GenerateChallenge() []int32 {
 	}
 
 	return c
+}
+
+func (this *BaseDevice) generateKey(challenge []int32, vault []uint128.Uint128) uint128.Uint128 {
+	k := uint128.NewUint128(0, 0)
+
+	for _, i := range challenge {
+		k = k.XOR(vault[i])
+	}
+
+	return k
 }
 
 func (this *BaseDevice) Enc(key, data []byte) []byte {

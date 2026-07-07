@@ -1,7 +1,10 @@
 // This package contains a simple implementation of a 128-bit unsigned integer for storing an AES key.
 package uint128
 
-import "math/rand/v2"
+import (
+	"fmt"
+	"math/rand/v2"
+)
 
 type Uint128 struct {
 	High uint64
@@ -63,4 +66,8 @@ func Uint128FromBytes(bytes []byte) Uint128 {
 
 func (u Uint128) Equals(other Uint128) bool {
 	return u.High == other.High && u.Low == other.Low
+}
+
+func (u Uint128) String() string {
+	return fmt.Sprintf("0x%X", u.ToBytes())
 }
