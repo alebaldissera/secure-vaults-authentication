@@ -133,10 +133,10 @@ func (this *Server) Receive(message []byte, device int32) (error, []byte) {
 		return errors.New("Invalid device or session"), nil
 	}
 
-	this.data[device] = append(this.data[device], message...)
 	this.updateVault[device] = true
-
 	output := this.Denc(t.ToBytes(), message)
+	this.data[device] = append(this.data[device], output...)
+
 	return nil, output
 }
 

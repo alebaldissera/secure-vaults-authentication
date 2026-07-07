@@ -173,9 +173,9 @@ func (this *Device) Receive(data []byte) (error, []byte) {
 	}
 
 	this.updateVault = true
-	this.data = append(this.data, data...)
 
 	message := this.Denc(this.t.ToBytes(), data)
+	this.data = append(this.data, message...)
 
 	return nil, message
 }
