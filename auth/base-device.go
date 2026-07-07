@@ -1,0 +1,75 @@
+package auth
+
+import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	crand "crypto/rand"
+	"io"
+	"log/slog"
+	"math/rand/v2"
+)
+
+// Shared parameters between the device and the server. They are used to create the vault and the challenges.
+type BaseDevice struct {
+	N int32 // Number of elements in the vault
+	P int32
+}
+
+func CreateBaseDevice(n int32, p int32) BaseDevice {
+	if !(p < n) {
+		slog.Error("Invalid value for P. It should be P < N")
+	}
+
+	return BaseDevice{
+		N: n,
+		P: p,
+	}
+}
+
+func (this *BaseDevice) GenerateChallenge() []int32 {
+	c := make([]int32, this.P)
+	for i := int32(0); i < this.P; i++ {
+		c[i] = rand.Int32() % this.N
+	}
+
+	return c
+}
+
+func (this *BaseDevice) Enc(key, data []byte) []byte {
+	block, err := aes.NewCipher(key)
+
+	if err != nil {
+		slog.Error("Error creating cipher:", slog.Any("error", err))
+	}
+
+	padding := aes.BlockSize - len(data)%aes.BlockSize
+	padtext := append(data, bytes.Repeat([]byte{byte(padding)}, padding)...)
+
+	ciphertext := make([]byte, aes.BlockSize+len(padtext))
+	iv := ciphertext[:aes.BlockSize]
+
+	_, err = io.ReadFull(crand.Reader, iv)
+	if err != nil {
+		slog.Error("Error reading random number generator:", slog.Any("error", err))
+	}
+
+	mode := cipher.NewCBCEncrypter(block, iv)
+	mode.CryptBlocks(ciphertext[aes.BlockSize:], padtext)
+
+	return ciphertext
+}
+
+func (this *BaseDevice) Denc(key, data []byte) []byte {
+	block, _ := aes.NewCipher(key)
+
+	iv := data[:aes.BlockSize]
+	data = data[aes.BlockSize:]
+
+	mode := cipher.NewCBCDecrypter(block, iv)
+	mode.CryptBlocks(data, data)
+
+	// Unpad
+	padding := int(data[len(data)-1])
+	return data[:len(data)-padding]
+}
