@@ -1,11 +1,5 @@
 package auth
 
-import (
-	"bytes"
-	"crypto/hmac"
-	"hash"
-)
-
 func int32ToByte(n int32) []byte {
 	ret := make([]byte, 4)
 
@@ -47,28 +41,4 @@ func bytesToint32s(b []byte) []int32 {
 	}
 
 	return ret
-}
-
-func HMACExtended(h func() hash.Hash, key, data []byte, outputBytes int) []byte {
-	extractMac := hmac.New(h, key)
-	extractMac.Write(data)
-	prk := extractMac.Sum(nil)
-
-	var finalOutput bytes.Buffer
-	var previousBlock []byte
-	hashSize := h().Size()
-	numBlocks := (outputBytes + hashSize - 1) / hashSize
-
-	for i := 1; i <= int(numBlocks); i++ {
-		expandMac := hmac.New(h, prk)
-		expandMac.Write(previousBlock)
-
-		expandMac.Write([]byte{byte(i)}) // Ensure block is unique to avoid duplicates hmac blocks
-		currentBlock := expandMac.Sum(nil)
-		finalOutput.Write(currentBlock)
-
-		previousBlock = currentBlock
-	}
-
-	return finalOutput.Bytes()[:outputBytes]
 }

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	crand "crypto/rand"
+	"crypto/sha512"
 	"io"
 	"log/slog"
 	"math/rand/v2"
@@ -84,4 +86,40 @@ func (this *BaseDevice) Denc(key, data []byte) []byte {
 	// Unpad
 	padding := int(data[len(data)-1])
 	return data[:len(data)-padding]
+}
+
+func (this *BaseDevice) UpdateVault(
+	exchangedData []byte,
+	currentVault []uint128.Uint128,
+) []uint128.Uint128 {
+	// Convert the current vault to bytes
+	var currentVaultBytes []byte
+	for _, i := range currentVault {
+		currentVaultBytes = append(currentVaultBytes, i.ToBytes()...)
+	}
+
+	digestor := hmac.New(sha512.New, exchangedData)
+	digestor.Write(currentVaultBytes)
+	h := digestor.Sum(nil)
+
+	currentVaultSizeInBytes := len(currentVaultBytes) // 128 bits = 16 bytes
+	paddingSize := len(h) - currentVaultSizeInBytes%len(h)
+
+	// Padding with 0 to the end
+	currentVaultBytes = append(currentVaultBytes, bytes.Repeat([]byte{0}, paddingSize)...)
+
+	// XOR the vault with the HMAC output
+	for i := 0; i < len(currentVaultBytes)/len(h); i++ {
+		for j := 0; j < len(h); j++ {
+			currentVaultBytes[i*len(h)+j] ^= h[j]
+		}
+	}
+
+	// Convert back to []uint128.Uint128
+	var updatedVault []uint128.Uint128
+	for i := 0; i < currentVaultSizeInBytes; i += 16 {
+		updatedVault = append(updatedVault, uint128.Uint128FromBytes(currentVaultBytes[i:i+16]))
+	}
+
+	return updatedVault
 }

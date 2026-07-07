@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"crypto/sha512"
 	"errors"
 	"log/slog"
 	"math/rand/v2"
@@ -188,16 +187,7 @@ func (this *Device) Close() error {
 	}
 
 	// Update the vault for the device
-	var data []byte
-	for _, k := range this.Vault {
-		data = append(data, k.ToBytes()...)
-	}
-
-	extendedHMAC := HMACExtended(sha512.New, this.data, data, len(this.Vault)*16)
-
-	for i := 0; i < len(this.Vault); i++ {
-		this.Vault[i] = this.Vault[i].XOR(uint128.Uint128FromBytes(extendedHMAC[i*16 : (i+1)*16]))
-	}
+	this.Vault = this.UpdateVault(this.data, this.Vault)
 
 	// Clean up the session data
 	this.currentSessionId = nil
