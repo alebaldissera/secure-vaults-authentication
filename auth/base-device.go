@@ -98,21 +98,20 @@ func (this *BaseDevice) UpdateVault(
 		currentVaultBytes = append(currentVaultBytes, i.ToBytes()...)
 	}
 
+	// Uses exchangedData as the key to create a HMAC of the current vault
 	digestor := hmac.New(sha512.New, exchangedData)
 	digestor.Write(currentVaultBytes)
 	h := digestor.Sum(nil)
 
-	currentVaultSizeInBytes := len(currentVaultBytes) // 128 bits = 16 bytes
+	currentVaultSizeInBytes := len(currentVaultBytes)
 	paddingSize := len(h) - currentVaultSizeInBytes%len(h)
 
 	// Padding with 0 to the end
 	currentVaultBytes = append(currentVaultBytes, bytes.Repeat([]byte{0}, paddingSize)...)
 
 	// XOR the vault with the HMAC output
-	for i := 0; i < len(currentVaultBytes)/len(h); i++ {
-		for j := 0; j < len(h); j++ {
-			currentVaultBytes[i*len(h)+j] ^= h[j]
-		}
+	for i := 0; i < len(currentVaultBytes); i++ {
+		currentVaultBytes[i] ^= h[i%len(h)]
 	}
 
 	// Convert back to []uint128.Uint128
